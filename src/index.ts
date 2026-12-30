@@ -11,7 +11,9 @@ export default {
       if (req.method !== 'GET' && req.headers.get('origin') !== url.origin) throw new Fail(403, 'This request came from another site.');
       if (path === 'health') { await env.DB.prepare('SELECT 1 FROM owner LIMIT 1').first(); return json({ ok: true }); }
       if (path.startsWith('auth/')) {
-        if (req.method !== 'GET' && !(await env.DOOR.limit({ key: req.headers.get('cf-connecting-ip') ?? 'none' })).success) throw new Fail(429, 'Too many tries. Wait a minute, then try again.');
+        // One internet connection can have many IPv6 addresses, so only the first half counts.
+        const ip = req.headers.get('cf-connecting-ip') ?? 'none', place = ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip;
+        if (req.method !== 'GET' && !(await env.DOOR.limit({ key: place })).success) throw new Fail(429, 'Too many tries. Wait a minute, then try again.');
         return await auth(req, env, path.slice(5));
       }
       const s = await session(req, env);

@@ -24,6 +24,7 @@ const on = (i, job) => { const el = $(i); el[el.matches('form') ? 'onsubmit' : '
 const show = (html) => { main.innerHTML = html; $('out').hidden = !signedIn; scrollTo(0, 0); (main.querySelector('input') ?? main).focus({ preventScroll: true }); };
 const bar = (n) => `<ol class="steps" aria-label="Step ${n} of 4">${[1, 2, 3, 4].map((i) => `<li class="${i <= n ? 'on' : ''}"></li>`).join('')}</ol>`;
 const six = '<label>6-digit code<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></label>';
+const any = '<label>Code<input id="code" autocomplete="one-time-code" autocapitalize="characters" maxlength="24" required></label>';
 let signedIn = false;
 
 async function passkey() {
@@ -40,7 +41,7 @@ function key() {
   on('go', async () => { await passkey(); await authenticator(); });
 }
 async function authenticator(again) {
-  const a = await api('auth/app/new', {});
+  const a = await api('auth/app/new', { again: !!again });
   show(`${again ? '' : bar(3)}<h1>The second step</h1><p>An authenticator app on your phone shows a new code every 30 seconds. Google Authenticator, Microsoft Authenticator and most password managers work.</p><div class="box"><a class="btn plain" href="${esc(a.link)}">Open my authenticator app</a><p>If nothing opens, add an account in the app by hand, choose "time based" and paste this key:</p><p class="key" id="k">${esc(a.secret)}</p><button type="button" class="plain" id="copy">Copy the key</button></div><form class="box" id="f">${six}<button>${again ? 'Use this app from now on' : 'Go on'}</button></form>`);
   on('copy', async () => { await navigator.clipboard.writeText(a.secret); say('Copied.', true); });
   on('f', async () => { const r = await api('auth/app/save', { code: $('code').value }); if (again) { await home(); say('The new authenticator app counts now.', true); } else { signedIn = true; codes(r.codes, true); } });
@@ -48,7 +49,7 @@ async function authenticator(again) {
 function codes(list, first) {
   show(`${first ? bar(4) : ''}<h1>Keep these codes safe</h1><p>If you lose your phone, these codes let you in. Each one works once. They are shown only now.</p><div class="box"><ol class="key codes">${list.map((c) => `<li>${esc(c)}</li>`).join('')}</ol><button type="button" class="plain" id="copy">Copy all</button><button type="button" id="go">I have saved them</button></div><p class="small box">A password manager is a good place. Keep your setup code there too.</p>`);
   on('copy', async () => { await navigator.clipboard.writeText('BayaCast recovery codes for ' + location.host + '\n' + list.join('\n')); say('Copied. Now paste them in a safe place.', true); });
-  on('go', home);
+  on('go', async () => { await api('auth/codes/seen', {}); await home(); });
 }
 function login() {
   show(`<h1>Welcome back</h1><p>Two short steps: your passkey, then a code.</p><div class="box"><button type="button" id="go">Sign in with my passkey</button><button type="button" class="plain" id="lost">I lost my passkey</button></div>`);
@@ -56,7 +57,7 @@ function login() {
   $('lost').onclick = lost;
 }
 function second() {
-  show(`<h1>One more step</h1><p>Type the code from your authenticator app. One of your recovery codes works too.</p><form class="box" id="f"><label>Code<input id="code" autocomplete="one-time-code" autocapitalize="characters" maxlength="24" required></label><button>Sign in</button></form>`);
+  show(`<h1>One more step</h1><p>Type the code from your authenticator app. One of your recovery codes works too.</p><form class="box" id="f">${any}<button>Sign in</button></form>`);
   on('f', async () => { await api('auth/login/code', { code: $('code').value }); await home(); });
 }
 function lost() {
@@ -70,14 +71,14 @@ function fresh() {
 }
 /** Risky steps ask for a code again. */
 function askCode(next) {
-  show(`<h1>Is it you?</h1><p>This step needs a fresh code from your authenticator app. If you just used one, wait for the next.</p><form class="box" id="f">${six}<button>Go on</button></form><button type="button" class="plain" id="back">Back</button>`);
+  show(`<h1>Is it you?</h1><p>This step needs a fresh code from your authenticator app, or a recovery code. If you just used one, wait for the next.</p><form class="box" id="f">${any}<button>Go on</button></form><button type="button" class="plain" id="back">Back</button>`);
   $('back').onclick = () => home();
   on('f', async () => { await api('auth/login/code', { code: $('code').value }); await home(); await next(); });
 }
 const day = (t) => new Date(t).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' });
 async function home() {
   const h = await api('home'); signedIn = true;
-  show(`<h1>The nest is ready</h1><p>This is the base of BayaCast: your own database and a safe door. Writing and planning posts comes with the next update.</p>
+  show(`<h1>The nest is ready</h1><p>This is the base of BayaCast: your own database and a safe door. Writing and planning posts comes with the next update.</p>${h.seen ? '' : '\n<p class="box"><b>Your recovery codes are not saved yet.</b> Make new ones below and keep them safe. Without them, a lost phone can lock you out.</p>'}
 <section class="box"><h2>Your passkeys</h2><ul class="rows">${h.passkeys.map((p) => `<li><div>${esc(p.label)}<span>Made on ${day(p.made_at)}</span></div>${h.passkeys.length > 1 ? `<button type="button" class="plain" data-id="${esc(p.id)}">Remove</button>` : ''}</li>`).join('')}</ul><button type="button" class="plain" id="add">Add a passkey on this device</button></section>
 <section class="box"><h2>Signed in now</h2><ul class="rows">${h.devices.map((d) => `<li><div>${esc(d.device)}${d.here ? ', this one' : ''}<span>Since ${day(d.made_at)}</span></div></li>`).join('')}</ul>${h.devices.length > 1 ? '<button type="button" class="plain" id="others">Sign out all others</button>' : ''}</section>
 <section class="box"><h2>Second step</h2><p>${h.codes} of 10 recovery codes left.</p><div class="two"><button type="button" class="plain" id="codes">New recovery codes</button><button type="button" class="plain" id="app">New authenticator app</button></div></section>`);

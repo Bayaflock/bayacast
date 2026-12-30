@@ -25,6 +25,10 @@ You need a Cloudflare account, a GitHub or GitLab account and an authenticator a
 
 **Using your own domain?** Add it in Cloudflare before step 4. A passkey belongs to one address and does not move to another.
 
+## Updates
+
+There is no update button yet. It comes with the first version that can post. Until then, BayaCast is for trying out.
+
 ## Order of the work
 
 1. **Base:** install, database, safe sign-in. *This is where we are.*
@@ -40,9 +44,9 @@ A plan, not a promise. There is no date yet, and the order can change.
 - Two steps to sign in: a passkey, then a code from your authenticator app. There is no password.
 - Ten recovery codes, each good for one use. Only their fingerprints are stored.
 - The key of your authenticator app is encrypted with `MASTER_KEY`, which never enters the database.
-- Risky steps ask for a fresh code. Wrong tries are counted and stopped.
+- Risky steps ask for a fresh code. After 10 wrong codes there is a pause of 15 minutes.
 
-This lowers the risk. It cannot remove it: whoever controls your Cloudflare account controls your BayaCast, so protect that account with two steps too.
+This lowers the risk. It cannot remove it: whoever controls your Cloudflare account controls your BayaCast, so protect that account with two steps too. Somebody who sends a flood of requests can use up the daily limit of Cloudflare's free plan; BayaCast then rests until the next day.
 
 ## For developers
 

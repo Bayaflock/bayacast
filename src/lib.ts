@@ -27,6 +27,12 @@ async function key(env: Env, use: string): Promise<CryptoKey> {
   const base = await crypto.subtle.importKey('raw', enc.encode(env.MASTER_KEY), 'HKDF', false, ['deriveKey']);
   return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: enc.encode('bayacast'), info: enc.encode(use) }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
 }
+/** Signs a short text that a browser keeps for us, so strangers cannot fill the database with questions. */
+export async function sign(env: Env, text: string): Promise<string> {
+  const base = await crypto.subtle.importKey('raw', enc.encode(env.MASTER_KEY), 'HKDF', false, ['deriveKey']);
+  const k = await crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: enc.encode('bayacast'), info: enc.encode('ask') }, base, { name: 'HMAC', hash: 'SHA-256', length: 256 }, false, ['sign']);
+  return b64(new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode(text))));
+}
 /** Locks a secret for the database. "use" is part of the lock, so a value cannot be moved to another place. */
 export async function lock(env: Env, use: string, text: string): Promise<string> {
   const iv = random(12);

@@ -38,12 +38,13 @@ try {
   await p.fill('#code', 'wrong-code-123'); await p.click('#f button'); await p.waitForSelector('#msg:has-text("not right")'); ok('a wrong setup code is refused', true);
   await p.fill('#code', SETUP); await p.click('#f button'); await h1(p, 'Your passkey'); await p.screenshot({ path: 'tests/shots/2-passkey.png' });
   ok('the app step needs a passkey first', await (async () => { const [, n] = await a.call('auth/app/new', {}); return (await a.call('auth/app/save', { code: totp(n.secret) }))[0] === 409; })());
-  await p.click('#go'); await h1(p, 'The second step'); const secret = (await p.innerText('#k')).trim(); await p.screenshot({ path: 'tests/shots/3-app.png' });
+  await p.click('#go'); await h1(p, 'The second step'); const before = (await p.innerText('#k')).trim(); await p.reload(); await h1(p, 'The second step'); ok('the key stays the same when the phone loads the page again', (await p.innerText('#k')).trim() === before);
+  const secret = (await p.innerText('#k')).trim(); await p.screenshot({ path: 'tests/shots/3-app.png' });
   ok('the link for the authenticator app is right', (await p.getAttribute('a.btn', 'href')).startsWith(`otpauth://totp/BayaCast%3Alocalhost?secret=${secret}&issuer=BayaCast`));
   await p.fill('#code', totp(secret) === '000000' ? '111111' : '000000'); await p.click('#f button'); await p.waitForSelector('#msg:has-text("not right")'); ok('a wrong app code is refused', true);
   const first = await next(secret); await p.fill('#code', first); await p.click('#f button'); await h1(p, 'Keep these codes safe'); await p.screenshot({ path: 'tests/shots/4-codes.png' });
   const codes = (await p.locator('.codes li').allInnerTexts()).map((x) => x.trim()); ok('ten different recovery codes', new Set(codes).size === 10 && codes.every((c) => /^([A-Z2-9]{4}-){3}[A-Z2-9]{4}$/.test(c)));
-  await p.click('#go'); await h1(p, 'The nest is ready'); await p.screenshot({ path: 'tests/shots/5-home.png', fullPage: true }); ok('signed in after the setup', (await a.call('home'))[0] === 200);
+  { const [, x] = await a.call('home'); ok('codes that were not confirmed are reported', x.seen === false && x.codes === 10); } await p.click('#go'); await h1(p, 'The nest is ready'); ok('and no longer after that', (await a.call('home'))[1].seen === true && !(await p.innerText('main')).includes('not saved yet')); await p.screenshot({ path: 'tests/shots/5-home.png', fullPage: true }); ok('signed in after the setup', (await a.call('home'))[0] === 200);
   const stored = JSON.stringify([sql('SELECT * FROM owner'), sql('SELECT * FROM recovery'), sql('SELECT * FROM sessions')]); const cookie = (await a.c.cookies())[0];
   ok('the database holds no readable secret', !stored.includes(secret) && !codes.some((c) => stored.includes(c.replaceAll('-', ''))) && !stored.includes(cookie.value));
   ok('the cookie is closed to scripts and other sites', cookie.name === '__Host-bayacast' && cookie.httpOnly && cookie.secure && cookie.sameSite === 'Lax');
@@ -51,6 +52,9 @@ try {
   ok('nobody can take over a BayaCast that has an owner', (await b.call('auth/setup', { code: SETUP }))[0] === 409);
   ok('other sites cannot send changes', (await fetch(U + '/api/auth/others', { method: 'POST', headers: { origin: 'https://evil.example', cookie: `${cookie.name}=${cookie.value}` }, body: '{}' })).status === 403);
   await b.p.click('#go'); await b.p.waitForSelector('#msg:not(:empty)'); ok('a device without the passkey stays out', (await b.call('home'))[0] === 401);
+  { const n = () => JSON.stringify(sql('SELECT (SELECT COUNT(*) FROM sessions) AS s, (SELECT COUNT(*) FROM misses) AS m, (SELECT COUNT(*) FROM used) AS u')); const was = n(), H = { origin: U, 'cf-connecting-ip': '203.0.113.9' };
+    for (let i = 0; i < 12; i++) { await fetch(U + '/api/auth/login', { method: 'POST', headers: H, body: '{}' }); await fetch(U + '/api/auth/lost', { method: 'POST', headers: H, body: '{"code":"guess-guess-guess","recovery":"x"}' }); }
+    ok('strangers write nothing into the database', n() === was, n()); }
   await p.click('#out'); await h1(p, 'Welcome back'); ok('sign out ends the session', (await a.call('home'))[0] === 401 && (await fetch(U + '/api/home', { headers: { cookie: `${cookie.name}=${cookie.value}` } })).status === 401); await p.screenshot({ path: 'tests/shots/6-login.png' });
   await p.click('#go'); await h1(p, 'One more step'); ok('a passkey alone is not enough', (await a.call('home'))[0] === 401 && (await a.call('auth/codes', {}))[0] === 401);
   ok('a code works only once', (await a.call('auth/login/code', { code: first }))[0] === 400);
@@ -68,6 +72,7 @@ try {
   await b.p.click('#others'); await b.p.waitForSelector('#msg.ok'); ok('all other devices can be signed out', (await a.call('home'))[0] === 401 && (await b.call('home'))[0] === 200);
   await b.p.locator('[data-id]').first().click(); await b.p.waitForSelector('#msg:has-text("removed")'); await a.p.goto(U); await h1(a.p, 'Welcome back'); await a.p.click('#go'); await a.p.waitForSelector('#msg:has-text("does not belong")'); ok('a removed passkey no longer works', true);
   await b.p.click('#app'); await h1(b.p, 'The second step'); const secret2 = (await b.p.innerText('#k')).trim(); await b.p.fill('#code', await next(secret2)); await b.p.click('#f button'); await b.p.waitForSelector('#msg:has-text("counts now")'); ok('a new authenticator app replaces the old one', (await b.call('auth/login/code', { code: totp(secret, 1) }))[0] === 400);
+  { const many = await Promise.all(Array.from({ length: 14 }, () => b.call('auth/login/code', { code: 'YYYY' }))); ok('many guesses at once are stopped too', many.filter((x) => x[0] === 400).length <= 10 && many.some((x) => x[0] === 429)); }
   let wrong; for (let i = 0; i < 11; i++) wrong = (await b.call('auth/login/code', { code: 'ZZZZ' }))[0]; ok('guessing codes is stopped', wrong === 429, wrong);
   await b.p.setViewportSize({ width: 320, height: 640 }); ok('nothing is wider than a small phone', await b.p.evaluate('document.documentElement.scrollWidth') === 320);
   ok('hourly traffic from strangers is limited', (await Promise.all(Array.from({ length: 45 }, () => fetch(U + '/api/auth/login', { method: 'POST', headers: { origin: U }, body: '{}' })))).some((r) => r.status === 429));
