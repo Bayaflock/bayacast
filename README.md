@@ -2,7 +2,7 @@
 
 <p align="center"><b>Social media for one person, in your own Cloudflare account.</b><br>Free and open source. Part of the <a href="https://bayaflock.com">BayaFlock</a> family.</p>
 
-> **Early work.** Today you can install BayaCast, make it yours and sign in safely. It cannot write, plan or send posts yet.
+> **Early work.** Today you can sign in safely, write posts with pictures, plan them in a calendar and send them to Bluesky and Mastodon. There are no agents, no comments and no other networks yet.
 
 BayaCast will be a tool to collect ideas, plan posts, schedule them and answer comments, on its own or with your AI agent.
 
@@ -27,12 +27,30 @@ You need a Cloudflare account, a GitHub or GitLab account and an authenticator a
 
 ## Updates
 
-There is no update button yet. It comes with the first version that can post. Until then, BayaCast is for trying out.
+There is no update button yet. Your copy on GitHub does not follow this repository by itself. To update, bring the new files into your copy and keep your own `name` and `database_id` in `wrangler.jsonc`:
+
+```sh
+git remote add bayacast https://github.com/Bayaflock/bayacast
+git fetch bayacast
+git checkout bayacast/main -- . ':!wrangler.jsonc'
+git diff HEAD bayacast/main -- wrangler.jsonc   # copy what is new by hand
+```
+
+Then commit and push. Cloudflare updates your database and puts the new version online.
+
+## Posting
+
+- **Bluesky** needs an app password. Never use your normal password.
+- **Mastodon** opens your own server, where you say yes. It works with every Mastodon server.
+- BayaCast looks once a minute for posts that are due. A post can go out a minute or more after its time.
+- Every post has its own number, so a second try after a broken connection does not make a second post. If it is not certain that Mastodon took a post, BayaCast stops and asks you to look.
+- A post that is more than 3 hours late, for example after a problem at Cloudflare, is not sent. You decide.
+- Pictures are made smaller on your device, and hidden details such as the place are removed. BayaCast deletes its copy 30 days after the post went out.
 
 ## Order of the work
 
-1. **Base:** install, database, safe sign-in. *This is where we are.*
-2. **First posts:** editor, pictures, calendar, Bluesky and Mastodon.
+1. **Base:** install, database, safe sign-in.
+2. **First posts:** editor, pictures, calendar, Bluesky and Mastodon. *This is where we are.*
 3. **More networks:** X, LinkedIn, Facebook, Instagram, Threads and YouTube.
 4. **Agents:** connect Claude, ChatGPT or another agent. It drafts, you approve.
 5. **Search and inbox**, then tools to grow.
@@ -44,13 +62,14 @@ A plan, not a promise. There is no date yet, and the order can change.
 - Two steps to sign in: a passkey, then a code from your authenticator app. There is no password.
 - Ten recovery codes, each good for one use. Only their fingerprints are stored.
 - The key of your authenticator app is encrypted with `MASTER_KEY`, which never enters the database.
+- App passwords and access to your networks are encrypted in the same way.
 - Risky steps ask for a fresh code. After 10 wrong codes there is a pause of 15 minutes.
 
 This lowers the risk. It cannot remove it: whoever controls your Cloudflare account controls your BayaCast, so protect that account with two steps too. Somebody who sends a flood of requests can use up the daily limit of Cloudflare's free plan; BayaCast then rests until the next day.
 
 ## For developers
 
-One Worker, one D1 database, no build step for the pages. Node.js 22.
+One Worker, one D1 database, one KV store for pictures, no build step for the pages. Node.js 22.
 
 ```sh
 npm install
